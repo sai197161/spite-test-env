@@ -8,15 +8,13 @@ A collection of testing environments. The following scenarios will be added:
 5. And more as needed
 
 ## How to run
-Everything runs in Docker (ROS 2 Jazzy + Gazebo Harmonic), headless. You need a Linux x86_64 machine with Docker; no GPU is needed. The sim runs about real time with CPU rendering.
 
-**1. Clone and build the image** (once):
+**1. Clone and build the image**:
 ```bash
 git clone https://github.com/sai197161/spite-test-env.git
 cd spite-test-env
 docker build -t spite-sim .
 ```
-If `docker` needs `sudo`, add yourself to the docker group (`sudo usermod -aG docker $USER`, then log in again).
 
 **2. Run a scenario.** From the repo root, this runs the perpendicular hallways scenario with the no-replanning driver and records a video:
 ```bash
@@ -24,7 +22,6 @@ docker run --rm --name spite-demo -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD":/spites
     ros2 launch /spitesim_ws/src/launch/sim.launch.py world:=/spitesim_ws/src/worlds/perpendicular_hallways.sdf \
     x_pos:=-4.5 driver:=naive record:=true duration:=35
 ```
-The launch shuts down by itself once the video is recorded. Without `record:=true` it runs until you press Ctrl-C (or `docker stop spite-demo`). The first run downloads the actor mesh from Gazebo Fuel, so it needs internet.
 
 | Scenario | `world:=/spitesim_ws/src/worlds/...` | `x_pos:=` | `duration:=` |
 |---|---|---|---|
@@ -43,23 +40,16 @@ The launch shuts down by itself once the video is recorded. Without `record:=tru
 | `video_topic` | `/demo_cam/image` | image topic to record |
 | `output_dir` | `results/` | where videos are saved |
 
-**3. Outputs.** Videos go to `results/<scenario>/<timestamp>/demo.mp4` in the repo (git-ignored). To turn a run into the README demo files (`demos/<scenario>.mp4`, `.gif`, `.png`):
+**3. Outputs.** 
 ```bash
 GIF_CROP=240 GIF_WIDTH=480 GIF_START=15 GIF_SECONDS=14 STILL_AT=23.7 scripts/keep_demo.sh perpendicular_hallways
 ```
-See the top of `scripts/keep_demo.sh` for the crop, speed and size options. `demos/*.mp4` are stored with Git LFS (`git lfs install` once before committing them).
 
 **Interactive shell** (for `ros2 topic list`, `ros2 bag record`, running nodes by hand):
 ```bash
 docker run --rm -it --name spite-shell -v "$PWD":/spitesim_ws/src spite-sim
 ```
 Open more shells in the same container with `docker exec -it spite-shell bash`.
-
-**Notes**
-- Run `git pull` on the host, not inside the container: files created in the container are owned by root, and git refuses to run in a repo owned by another user.
-- `-e PYTHONDONTWRITEBYTECODE=1` stops the container from leaving root-owned `__pycache__` folders in the repo, which would block `git pull`.
-- Actor positions aren't published by Gazebo. The naive driver reads the actors' scripted trajectories from the world file to check for collisions.
-- To clean up: `docker rmi spite-sim`, and delete the repo folder.
 
 ## Perpendicular hallways with collision
 A robot moving at max speed to arrive at a target location would intersect with a moving actor. In this scenario, the turtlebot should be forced to make replanning decisions, such as slowing down or moving around.
