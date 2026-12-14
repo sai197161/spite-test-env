@@ -13,9 +13,11 @@
 #
 # Env overrides: GIF_START (s, default 0), GIF_SECONDS (default 15), GIF_WIDTH (px, default 360),
 #                GIF_FPS (default 10), CRF (mp4 quality, higher = smaller, default 30)
-#                GIF_CROP (px, square crop of the video's center before scaling, e.g. 240 of a 720
-#                         frame = 3x close-up; applies to the gif and the still; default: no crop)
+#                GIF_CROP (crop before scaling; default: no crop). Either N = N x N square from the
+#                         video's center (240 of a 720 frame = 3x close-up), or W:H:X:Y = W x H
+#                         pixels with top-left corner at X,Y (ffmpeg crop syntax)
 #                STILL_AT (s, also save that frame as demos/<scenario>.png; default: off)
+#                STILL_CROP, STILL_WIDTH (crop / width for the still; default: GIF_CROP / GIF_WIDTH)
 #
 # Run it on the machine you commit from (needs ffmpeg). Copy results/ over first if the run
 # happened on another PC, e.g.: rsync -av <user>@<host>:<repo>/results/ results/
@@ -45,10 +47,14 @@ mp4="$out_dir/$scenario.mp4"
 gif="$out_dir/$scenario.gif"
 png="$out_dir/$scenario.png"
 
-crop=""
-if [[ -n "${GIF_CROP:-}" ]]; then
-  crop="crop=${GIF_CROP}:${GIF_CROP},"
-fi
+# "N" -> centered N x N square; "W:H:X:Y" -> passed to ffmpeg as is
+crop_filter() {
+  local c="$1"
+  [[ -z "$c" ]] && return
+  [[ "$c" == *:* ]] && echo "crop=$c," || echo "crop=$c:$c,"
+}
+crop="$(crop_filter "${GIF_CROP:-}")"
+still_crop="$(crop_filter "${STILL_CROP:-${GIF_CROP:-}}")"
 
 echo "source: $src"
 
@@ -62,7 +68,7 @@ ffmpeg -loglevel error -y -ss "${GIF_START:-0}" -t "${GIF_SECONDS:-15}" -i "$src
 
 if [[ -n "${STILL_AT:-}" ]]; then
   ffmpeg -loglevel error -y -ss "$STILL_AT" -i "$src" -frames:v 1 \
-    -vf "${crop}scale=${GIF_WIDTH:-360}:-1:flags=lanczos" "$png"
+    -vf "${still_crop}scale=${STILL_WIDTH:-${GIF_WIDTH:-360}}:-1:flags=lanczos" "$png"
 fi
 
 size() { du -h "$1" | cut -f1; }

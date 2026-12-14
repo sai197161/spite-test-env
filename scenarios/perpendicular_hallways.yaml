@@ -13,20 +13,14 @@ robot:
   max_linear_velocity: 0.22   # m/s, TurtleBot3 Burger limit
 
 actors:
-  - name: crossing_actor
-    path: "paces y: -4.5 <-> 4.5 at x = 0, 1.0 m/s, looping"
-    crosses_intersection_at: [4.5, 14.0, 23.5, 33.0]   # sim time (s) when actor is at y = 0
-    # Same trajectory as the <script> in worlds/perpendicular_hallways.sdf - keep the two in sync.
-    # Used by scripts/naive_driver.py to time a guaranteed encounter and to check distances
-    # (actors have no physics, so "collision" = centers closer than collision_distance).
-    loop_period: 19.0       # s, time of the last waypoint (script loops)
-    waypoints:              # sim time (s), world x/y (m)
-      - {t: 0.0,  x: 0.0, y: -4.5}
-      - {t: 9.0,  x: 0.0, y: 4.5}
-      - {t: 9.5,  x: 0.0, y: 4.5}
-      - {t: 18.5, x: 0.0, y: -4.5}
-      - {t: 19.0, x: 0.0, y: -4.5}
-    collision_distance: 0.35   # m, burger radius (~0.105) + person radius (~0.25)
+  # crossing_actor paces y: -4.5 <-> 4.5 at x = 0, 1.0 m/s, looping; it is at y = 0 at
+  # t = 4.5, 14.0, 23.5, 33.0 s. The trajectory lives in the world file; scripts/naive_driver.py
+  # reads it from there. Gazebo doesn't publish actor poses and actors have no physics, so a
+  # "collision" = centres closer than collision_distance, computed from that trajectory.
+  collision_distance: 0.35   # m, burger radius (~0.105) + person radius (~0.25)
+
+naive_driver:
+  timed_start_actor: crossing_actor   # start so the robot reaches the crossing when this actor does
 
 intersection_zone: {x_min: -1.0, x_max: 1.0, y_min: -1.0, y_max: 1.0}
 
@@ -50,4 +44,5 @@ record:
     - /rgbd_camera/depth_image
     - /rgbd_camera/camera_info
     - /demo_cam/image
-  ground_truth: /world/perpendicular_hallways/dynamic_pose/info   # gz topic, actor + robot poses
+  # note: Gazebo does not publish actor poses (checked: not in pose/info or dynamic_pose/info);
+  # actor ground truth has to come from the world file's trajectories
