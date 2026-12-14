@@ -9,9 +9,13 @@
 # Writes:
 #   demos/<scenario>.mp4  compressed full video (tracked with Git LFS)
 #   demos/<scenario>.gif  short, small preview that GitHub plays inline in the README (regular git)
+#   demos/<scenario>.png  (only with STILL_AT) one frame, e.g. the key moment, for the README
 #
 # Env overrides: GIF_START (s, default 0), GIF_SECONDS (default 15), GIF_WIDTH (px, default 360),
 #                GIF_FPS (default 10), CRF (mp4 quality, higher = smaller, default 30)
+#                GIF_CROP (px, square crop of the video's center before scaling, e.g. 240 of a 720
+#                         frame = 3x close-up; applies to the gif and the still; default: no crop)
+#                STILL_AT (s, also save that frame as demos/<scenario>.png; default: off)
 #
 # Run it on the machine you commit from (needs ffmpeg). Copy results/ over first if the run
 # happened on another PC, e.g.: rsync -av <user>@<host>:<repo>/results/ results/
@@ -39,6 +43,12 @@ out_dir="$repo_root/demos"
 mkdir -p "$out_dir"
 mp4="$out_dir/$scenario.mp4"
 gif="$out_dir/$scenario.gif"
+png="$out_dir/$scenario.png"
+
+crop=""
+if [[ -n "${GIF_CROP:-}" ]]; then
+  crop="crop=${GIF_CROP}:${GIF_CROP},"
+fi
 
 echo "source: $src"
 
@@ -47,15 +57,21 @@ ffmpeg -loglevel error -y -i "$src" \
   "$mp4"
 
 ffmpeg -loglevel error -y -ss "${GIF_START:-0}" -t "${GIF_SECONDS:-15}" -i "$src" \
-  -vf "fps=${GIF_FPS:-10},scale=${GIF_WIDTH:-360}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" \
+  -vf "${crop}fps=${GIF_FPS:-10},scale=${GIF_WIDTH:-360}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" \
   -loop 0 "$gif"
+
+if [[ -n "${STILL_AT:-}" ]]; then
+  ffmpeg -loglevel error -y -ss "$STILL_AT" -i "$src" -frames:v 1 \
+    -vf "${crop}scale=${GIF_WIDTH:-360}:-1:flags=lanczos" "$png"
+fi
 
 size() { du -h "$1" | cut -f1; }
 echo "wrote $mp4 ($(size "$mp4"))"
 echo "wrote $gif ($(size "$gif"))"
+[[ -f "$png" && -n "${STILL_AT:-}" ]] && echo "wrote $png ($(size "$png"))"
 echo
 echo "README snippet:"
 echo "  ![$scenario](demos/$scenario.gif)"
 echo "  [full video](demos/$scenario.mp4)"
 echo
-echo "then: git add demos/$scenario.mp4 demos/$scenario.gif && git commit"
+echo "then: git add demos/$scenario.* && git commit"

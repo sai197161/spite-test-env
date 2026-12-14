@@ -149,11 +149,13 @@
     <!--
       Overhead demo camera for recording videos (not part of the robot's perception).
       Looks straight down at the intersection from 9 m; 1.2 rad FOV covers ~12 x 12 m.
+      Yaw 90 deg orients the image like a map: world +X to the right, +Y up
+      (robot drives left -> right, actor walks up/down).
       gz topic: demo_cam/image (bridged to ROS as /demo_cam/image).
     -->
     <model name="demo_camera">
       <static>true</static>
-      <pose>0 0 9 0 1.5708 0</pose>
+      <pose>0 0 9 0 1.5708 1.5708</pose>
       <link name="link">
         <sensor name="demo_cam" type="camera">
           <always_on>true</always_on>

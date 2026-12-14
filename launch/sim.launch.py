@@ -9,13 +9,18 @@ Record a demo video (world must have a camera publishing video_topic, e.g. the o
   ros2 launch /spitesim_ws/src/launch/sim.launch.py world:=/spitesim_ws/src/worlds/perpendicular_hallways.sdf \
       x_pos:=-4.5 record:=true duration:=60
   -> results/<world name>/<timestamp>/demo.mp4 in the repo; the sim shuts down when recording ends.
+
+Baseline with no replanning (robot drives straight at max speed into the actor's path):
+  ros2 launch /spitesim_ws/src/launch/sim.launch.py world:=/spitesim_ws/src/worlds/perpendicular_hallways.sdf \
+      x_pos:=-4.5 driver:=naive record:=true duration:=35
+  needs scenarios/<world name>.yaml (goal, actor schedule)
 """
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, AppendEnvironmentVariable,
                             ExecuteProcess, RegisterEventHandler, EmitEvent)
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, LaunchConfigurationEquals
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -31,6 +36,7 @@ def generate_launch_description():
     robot_sdf = os.path.join(models_dir, 'spite_burger', 'model.sdf')
     bridge_config = os.path.join(repo_root, 'config', 'spite_burger_bridge.yaml')
     recorder_script = os.path.join(repo_root, 'scripts', 'record_video.py')
+    naive_driver_script = os.path.join(repo_root, 'scripts', 'naive_driver.py')
 
     ros_gz_sim = get_package_share_directory('ros_gz_sim')
     tb3_gazebo = get_package_share_directory('turtlebot3_gazebo')
@@ -135,6 +141,16 @@ def generate_launch_description():
         condition=IfCondition(record),
     )
 
+    # baseline driver: straight to the goal at max speed, no obstacle avoidance, flags actor collisions
+    naive_driver = ExecuteProcess(
+        cmd=['python3', naive_driver_script,
+             '--world', world,
+             '--spawn-x', x_pos, '--spawn-y', y_pos, '--spawn-yaw', yaw,
+             '--ros-args', '-p', ['use_sim_time:=', use_sim_time]],
+        output='screen',
+        condition=LaunchConfigurationEquals('driver', 'naive'),
+    )
+
     # when the recorder exits (recording done), shut the whole sim down
     stop_when_recorded = RegisterEventHandler(
         OnProcessExit(
@@ -156,6 +172,8 @@ def generate_launch_description():
         DeclareLaunchArgument('x_pos', default_value='0.0', description='spawn x (m)'),
         DeclareLaunchArgument('y_pos', default_value='0.0', description='spawn y (m)'),
         DeclareLaunchArgument('yaw', default_value='0.0', description='spawn heading (rad)'),
+        DeclareLaunchArgument('driver', default_value='none',
+                              description='none = robot stays put; naive = straight at max speed, no replanning'),
         DeclareLaunchArgument('record', default_value='false', description='record a demo video if true'),
         DeclareLaunchArgument('duration', default_value='60.0', description='sim-seconds of video to record'),
         DeclareLaunchArgument('video_topic', default_value='/demo_cam/image', description='image topic to record'),
@@ -179,6 +197,7 @@ def generate_launch_description():
         robot_state_publisher,
         camera_tf,
         camera_optical_tf,
+        naive_driver,
         recorder,
         stop_when_recorded,
     ])

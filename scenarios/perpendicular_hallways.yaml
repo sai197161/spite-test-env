@@ -16,6 +16,17 @@ actors:
   - name: crossing_actor
     path: "paces y: -4.5 <-> 4.5 at x = 0, 1.0 m/s, looping"
     crosses_intersection_at: [4.5, 14.0, 23.5, 33.0]   # sim time (s) when actor is at y = 0
+    # Same trajectory as the <script> in worlds/perpendicular_hallways.sdf - keep the two in sync.
+    # Used by scripts/naive_driver.py to time a guaranteed encounter and to check distances
+    # (actors have no physics, so "collision" = centers closer than collision_distance).
+    loop_period: 19.0       # s, time of the last waypoint (script loops)
+    waypoints:              # sim time (s), world x/y (m)
+      - {t: 0.0,  x: 0.0, y: -4.5}
+      - {t: 9.0,  x: 0.0, y: 4.5}
+      - {t: 9.5,  x: 0.0, y: 4.5}
+      - {t: 18.5, x: 0.0, y: -4.5}
+      - {t: 19.0, x: 0.0, y: -4.5}
+    collision_distance: 0.35   # m, burger radius (~0.105) + person radius (~0.25)
 
 intersection_zone: {x_min: -1.0, x_max: 1.0, y_min: -1.0, y_max: 1.0}
 

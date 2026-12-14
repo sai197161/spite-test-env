@@ -2,7 +2,8 @@
 <!--
   spite_burger: TurtleBot3 Burger + front-facing RGB-D camera.
   Based on turtlebot3_gazebo/models/turtlebot3_burger (jazzy branch, Apache 2.0, ROBOTIS).
-  Changes vs upstream: model renamed, camera_link + rgbd_camera sensor + camera_joint added.
+  Changes vs upstream: model renamed, camera_link + rgbd_camera sensor + camera_joint added,
+  base recoloured blue for visibility in demo videos.
   Camera specs approximate an Intel RealSense D435 - swap in the real robot's camera specs.
 -->
 <sdf version="1.8">
@@ -43,9 +44,11 @@
             <scale>0.001 0.001 0.001</scale>
           </mesh>
         </geometry>
+        <!-- bright blue (upstream: grey) so the robot stands out on the grey floor in demo videos -->
         <material>
-          <ambient>0.3 0.3 0.3 1.0</ambient>
-          <diffuse>0.3 0.3 0.3 1.0</diffuse>
+          <ambient>0.05 0.35 0.95 1.0</ambient>
+          <diffuse>0.05 0.35 0.95 1.0</diffuse>
+          <emissive>0.0 0.12 0.35 1.0</emissive>
         </material>
       </visual>
     </link>
