@@ -141,11 +141,8 @@ Until t = 22 s, any prediction that assumes it keeps its current velocity says i
 
 [Full overhead video (36 s)](demos/changing_obstacle.mp4)
 
-Without replanning the robot is hit at t = 26.95 s, 5 s after the obstacle turns.
+The obstacle is a model with some geometry: `scripts/obstacle_mover.py` moves it along the waypoints in `scenarios/changing_obstacle.yaml`, and its ground-truth pose is published on `/model/moving_obstacle/odometry`. 
 
-The obstacle is a model, not an actor: `scripts/obstacle_mover.py` moves it along the waypoints in `scenarios/changing_obstacle.yaml`, and its ground-truth pose is published on `/model/moving_obstacle/odometry`. Like the actors it has no collision geometry; the naive driver flags a collision when the robot overlaps the obstacle's footprint.
-
-Reproduce (inside the `spite-sim` container):
 ```bash
 ros2 launch /spitesim_ws/src/launch/sim.launch.py world:=/spitesim_ws/src/worlds/changing_obstacle.sdf \
     x_pos:=-7.0 driver:=naive record:=true duration:=36
