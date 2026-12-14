@@ -81,3 +81,17 @@
   ros_type_name: "sensor_msgs/msg/Image"
   gz_type_name: "gz.msgs.Image"
   direction: GZ_TO_ROS
+
+# Moving obstacle (worlds that have a model named moving_obstacle, e.g. changing_obstacle):
+# VelocityControl input and OdometryPublisher output. Harmless in worlds without it.
+- ros_topic_name: "/model/moving_obstacle/cmd_vel"
+  gz_topic_name: "/model/moving_obstacle/cmd_vel"
+  ros_type_name: "geometry_msgs/msg/Twist"
+  gz_type_name: "gz.msgs.Twist"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/model/moving_obstacle/odometry"
+  gz_topic_name: "/model/moving_obstacle/odometry"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS

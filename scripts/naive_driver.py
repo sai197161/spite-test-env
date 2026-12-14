@@ -12,6 +12,11 @@ skipped). When one gets closer than the scenario's collision_distance the driver
   - drops a red marker disc on the floor at the collision point (visible to the demo camera).
 If it reaches the goal instead, it logs each actor's closest approach and drops a green disc there.
 
+Moving obstacles (scenario `moving_obstacles`: models moved by obstacle_mover.py) are checked by
+footprint instead: their pose comes from /model/<model>/odometry, their shape from the model's
+<visual> boxes/cylinders/spheres in the world file, and a collision is the robot's circle
+(robot.radius) overlapping that footprint.
+
 If the scenario sets naive_driver.timed_start_actor, the start is delayed so the robot reaches
 that actor's crossing of its path at the same moment the actor does (perpendicular_hallways);
 otherwise it starts right away (crowd_hallway).
@@ -85,6 +90,44 @@ def load_actors(world_file):
     return actors
 
 
+def load_footprint(world_file, model_name):
+    """2D footprint of a model's visuals in the model frame: [('box', x, y, yaw, sx, sy) |
+    ('circle', x, y, r)]."""
+    shapes = []
+    for model in ET.parse(world_file).getroot().iter('model'):
+        if model.get('name') != model_name:
+            continue
+        for vis in model.iter('visual'):
+            p = [float(v) for v in (vis.findtext('pose') or '0 0 0 0 0 0').split()]
+            geom = vis.find('geometry')
+            if geom.find('box') is not None:
+                sx, sy, _ = (float(v) for v in geom.find('box').findtext('size').split())
+                shapes.append(('box', p[0], p[1], p[5], sx, sy))
+            elif geom.find('cylinder') is not None:
+                shapes.append(('circle', p[0], p[1], float(geom.find('cylinder').findtext('radius'))))
+            elif geom.find('sphere') is not None:
+                shapes.append(('circle', p[0], p[1], float(geom.find('sphere').findtext('radius'))))
+    return shapes
+
+
+def footprint_distance(px, py, shapes, ox, oy, oyaw):
+    """Signed distance from point (px, py) to the footprint placed at (ox, oy, oyaw); < 0 inside."""
+    c, s = math.cos(oyaw), math.sin(oyaw)
+    best = math.inf
+    for sh in shapes:
+        cx, cy = ox + c * sh[1] - s * sh[2], oy + s * sh[1] + c * sh[2]
+        if sh[0] == 'circle':
+            d = math.hypot(px - cx, py - cy) - sh[3]
+        else:
+            yaw = oyaw + sh[3]
+            dx, dy = px - cx, py - cy
+            lx, ly = math.cos(yaw) * dx + math.sin(yaw) * dy, -math.sin(yaw) * dx + math.cos(yaw) * dy
+            qx, qy = abs(lx) - sh[4] / 2, abs(ly) - sh[5] / 2
+            d = math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0)
+        best = min(best, d)
+    return best
+
+
 def crossings(actor, start, direction, horizon):
     """(time, distance along robot path) for each time the actor crosses the robot's path line
     above the floor, sorted by time, up to `horizon` seconds."""
@@ -113,7 +156,7 @@ def crossings(actor, start, direction, horizon):
 # ---------- ROS node ----------
 
 class NaiveDriver(Node):
-    def __init__(self, args, scenario, actors):
+    def __init__(self, args, scenario, actors, world_file):
         super().__init__('naive_driver')
         robot = scenario['robot']
         self.world_name = os.path.splitext(os.path.basename(scenario['world']))[0]
@@ -137,6 +180,16 @@ class NaiveDriver(Node):
         self.min_dist = float('inf')
         self.closest = {a.name: (float('inf'), None) for a in actors}   # name -> (distance, sim time)
 
+        # moving obstacles: footprint from the world file, pose from odometry
+        self.robot_radius = robot.get('radius', 0.105)
+        self.obstacles = {}   # model -> {'shapes', 'pose'}
+        for cfg in scenario.get('moving_obstacles') or []:
+            m = cfg['model']
+            self.obstacles[m] = {'shapes': load_footprint(world_file, m), 'pose': None}
+            self.create_subscription(Odometry, f'/model/{m}/odometry',
+                                     lambda msg, m=m: self.on_obstacle_odom(m, msg), 10)
+            self.closest[m] = (float('inf'), None)   # clearance: robot edge to footprint
+
         self.cmd_pub = self.create_publisher(TwistStamped, 'cmd_vel', 10)
         self.create_subscription(Odometry, 'odom', self.on_odom, 10)
         self.create_timer(0.05, self.tick)
@@ -146,6 +199,11 @@ class NaiveDriver(Node):
 
     def on_odom(self, msg):
         self.odom = msg
+
+    def on_obstacle_odom(self, model, msg):
+        p, q = msg.pose.pose.position, msg.pose.pose.orientation
+        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+        self.obstacles[model]['pose'] = (p.x, p.y, yaw)
 
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
@@ -232,9 +290,26 @@ class NaiveDriver(Node):
                 self.get_logger().info(f'reached goal at t={now:.1f} s, no collision; closest actor approach {self.min_dist:.2f} m')
                 for name, (dist, t) in self.closest.items():
                     seen = f'{dist:.2f} m at t={t:.1f} s' if t is not None else 'never above the floor'
-                    self.get_logger().info(f'  closest approach to {name}: {seen}')
+                    kind = 'clearance to' if name in self.obstacles else 'closest approach to'
+                    self.get_logger().info(f'  {kind} {name}: {seen}')
                 self.drop_marker('goal_marker', rx, ry, GREEN)
                 return
+
+            for m, ob in self.obstacles.items():
+                if ob['pose'] is None or not ob['shapes']:
+                    continue
+                gap = footprint_distance(rx, ry, ob['shapes'], *ob['pose']) - self.robot_radius
+                if gap < self.closest[m][0]:
+                    self.closest[m] = (gap, now)
+                if gap < 0:
+                    self.send(0.0)
+                    self.state = 'stopped'
+                    ox, oy, _ = ob['pose']
+                    self.get_logger().error(
+                        f'COLLISION with {m} at t={now:.2f} s: robot overlaps its footprint '
+                        f'(robot at {rx:.2f},{ry:.2f}; obstacle centre at {ox:.2f},{oy:.2f}). Stopping.')
+                    self.drop_marker('collision_marker', rx, ry, RED)
+                    return
 
             self.send(self.speed)
             return
@@ -271,7 +346,7 @@ def main():
     actors = load_actors(world_file)
 
     rclpy.init(args=ros_args)
-    node = NaiveDriver(args, scenario, actors)
+    node = NaiveDriver(args, scenario, actors, world_file)
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):

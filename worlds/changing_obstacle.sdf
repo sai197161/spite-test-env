@@ -1,0 +1,157 @@
+<?xml version="1.0" ?>
+<!--
+  Scenario: changing_obstacle
+
+  An obstacle with no fixed shape model (an irregular, spinning cluster of boxes, a cylinder and a
+  sphere) that changes direction and speed while the robot crosses an open 16 x 8 m room from
+  (-7, 0) to (7, 0). It drifts along parallel to the robot's path 3 m away, stops, veers off, then
+  at t = 22 s turns and cuts into the robot's path. A constant-velocity prediction made at any time
+  before that turn says the closest pass is >= 2.4 m; in fact it hits a straight-driving robot at
+  ~27 s. Tests trajectory prediction for obstacles that change their motion.
+
+  The path is in scenarios/changing_obstacle.yaml and is followed by scripts/obstacle_mover.py
+  (started by sim.launch.py). The 16 x 8 m room and overhead camera are the same as passing_walkers.
+
+  Run:
+    ros2 launch /spitesim_ws/src/launch/sim.launch.py \
+      world:=/spitesim_ws/src/worlds/changing_obstacle.sdf x_pos:=-7.0 y_pos:=0.0 yaw:=0.0
+-->
+<sdf version="1.8">
+  <world name="changing_obstacle">
+
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.8 0.8 0.8 1</background>
+      <shadows>false</shadows>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.3 0.2 -1.0</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
+          <material>
+            <ambient>0.7 0.7 0.7 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Room: inner |y| < 4.2, x in [-8.2, 8.2]. Walls 0.1 m thick, 1.0 m tall. -->
+    <model name="room">
+      <static>true</static>
+      <link name="walls">
+        <collision name="wall_py_c"><pose>0 4.25 0.5 0 0 0</pose><geometry><box><size>16.4 0.1 1.0</size></box></geometry></collision>
+        <visual name="wall_py_v"><pose>0 4.25 0.5 0 0 0</pose><geometry><box><size>16.4 0.1 1.0</size></box></geometry><material><ambient>0.45 0.5 0.6 1</ambient><diffuse>0.45 0.5 0.6 1</diffuse></material></visual>
+        <collision name="wall_ny_c"><pose>0 -4.25 0.5 0 0 0</pose><geometry><box><size>16.4 0.1 1.0</size></box></geometry></collision>
+        <visual name="wall_ny_v"><pose>0 -4.25 0.5 0 0 0</pose><geometry><box><size>16.4 0.1 1.0</size></box></geometry><material><ambient>0.45 0.5 0.6 1</ambient><diffuse>0.45 0.5 0.6 1</diffuse></material></visual>
+        <collision name="cap_px_c"><pose>8.25 0 0.5 0 0 0</pose><geometry><box><size>0.1 8.6 1.0</size></box></geometry></collision>
+        <visual name="cap_px_v"><pose>8.25 0 0.5 0 0 0</pose><geometry><box><size>0.1 8.6 1.0</size></box></geometry><material><ambient>0.6 0.5 0.45 1</ambient><diffuse>0.6 0.5 0.45 1</diffuse></material></visual>
+        <collision name="cap_nx_c"><pose>-8.25 0 0.5 0 0 0</pose><geometry><box><size>0.1 8.6 1.0</size></box></geometry></collision>
+        <visual name="cap_nx_v"><pose>-8.25 0 0.5 0 0 0</pose><geometry><box><size>0.1 8.6 1.0</size></box></geometry><material><ambient>0.6 0.5 0.45 1</ambient><diffuse>0.6 0.5 0.45 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!--
+      Overhead demo camera for recording videos (not part of the robot's perception).
+      13 m up, looking straight down; yaw 90 deg so world +X is image right, +Y up.
+      1280x640 with a 1.2 rad horizontal FOV covers ~17.8 x 8.9 m: the whole room.
+      gz topic: demo_cam/image (bridged to ROS as /demo_cam/image).
+    -->
+    <model name="demo_camera">
+      <static>true</static>
+      <pose>0 0 13 0 1.5708 1.5708</pose>
+      <link name="link">
+        <sensor name="demo_cam" type="camera">
+          <always_on>true</always_on>
+          <update_rate>15</update_rate>
+          <topic>demo_cam/image</topic>
+          <camera>
+            <horizontal_fov>1.2</horizontal_fov>
+            <image>
+              <width>1280</width>
+              <height>640</height>
+              <format>R8G8B8</format>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>20</far>
+            </clip>
+          </camera>
+        </sensor>
+      </link>
+    </model>
+
+    <!--
+      The moving obstacle: an irregular cluster (two boxes in an L, a cylinder, a sphere), ~1 m
+      across, spinning at 0.5 rad/s. Visual-only: like the actors it has no collisions, so the robot
+      would pass through it; scripts/naive_driver.py checks the robot against these shapes' footprint.
+      Gravity is off, so it floats just above the floor.
+      Moved by scripts/obstacle_mover.py, which follows the waypoints in scenarios/changing_obstacle.yaml
+      by sending velocities to VelocityControl; its pose comes back on /model/moving_obstacle/odometry.
+    -->
+    <model name="moving_obstacle">
+      <pose>3.0 3.0 0 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>5.0</mass>
+          <inertia><ixx>0.5</ixx><iyy>0.5</iyy><izz>0.5</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+        </inertial>
+        <visual name="box_long">
+          <pose>0.1 0.0 0.275 0 0 0</pose>
+          <geometry><box><size>0.7 0.22 0.45</size></box></geometry>
+          <material><ambient>0.95 0.55 0.1 1</ambient><diffuse>0.95 0.55 0.1 1</diffuse><emissive>0.3 0.15 0 1</emissive></material>
+        </visual>
+        <visual name="box_side">
+          <pose>-0.25 0.2 0.225 0 0 0</pose>
+          <geometry><box><size>0.22 0.5 0.35</size></box></geometry>
+          <material><ambient>0.95 0.55 0.1 1</ambient><diffuse>0.95 0.55 0.1 1</diffuse><emissive>0.3 0.15 0 1</emissive></material>
+        </visual>
+        <visual name="cylinder">
+          <pose>0.35 -0.2 0.35 0 0 0</pose>
+          <geometry><cylinder><radius>0.15</radius><length>0.6</length></cylinder></geometry>
+          <material><ambient>0.95 0.55 0.1 1</ambient><diffuse>0.95 0.55 0.1 1</diffuse><emissive>0.3 0.15 0 1</emissive></material>
+        </visual>
+        <visual name="sphere">
+          <pose>-0.15 -0.25 0.3 0 0 0</pose>
+          <geometry><sphere><radius>0.17</radius></sphere></geometry>
+          <material><ambient>0.95 0.55 0.1 1</ambient><diffuse>0.95 0.55 0.1 1</diffuse><emissive>0.3 0.15 0 1</emissive></material>
+        </visual>
+      </link>
+      <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"/>
+      <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+        <odom_frame>world</odom_frame>
+        <robot_base_frame>moving_obstacle</robot_base_frame>
+        <odom_publish_frequency>30</odom_publish_frequency>
+        <dimensions>2</dimensions>
+      </plugin>
+    </model>
+
+  </world>
+</sdf>

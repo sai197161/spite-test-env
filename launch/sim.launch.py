@@ -160,6 +160,14 @@ def generate_launch_description():
         condition=IfCondition(record),
     )
 
+    # moves the scenario's moving_obstacles (if it has any; exits right away otherwise)
+    obstacle_mover = ExecuteProcess(
+        cmd=['python3', os.path.join(repo_root, 'scripts', 'obstacle_mover.py'),
+             '--world', world,
+             '--ros-args', '-p', ['use_sim_time:=', use_sim_time]],
+        output='screen',
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument(
             'world',
@@ -198,6 +206,7 @@ def generate_launch_description():
         camera_tf,
         camera_optical_tf,
         naive_driver,
+        obstacle_mover,
         recorder,
         stop_when_recorded,
     ])

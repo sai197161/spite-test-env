@@ -1,0 +1,55 @@
+# Scenario: changing_obstacle
+# What it tests: trajectory prediction for an obstacle with an irregular shape (not a person) that
+# changes direction and speed. Until t = 22 s it moves harmlessly (parallel to the robot's path,
+# then stopped, then veering off), and a constant-velocity prediction says the closest pass is
+# >= 2.4 m. At t = 22 s it turns and cuts into the robot's path at 0.6 m/s. The robot has to keep
+# re-predicting and replan once the motion changes.
+
+name: changing_obstacle
+world: worlds/changing_obstacle.sdf
+
+robot:
+  model: spite_burger
+  spawn: {x: -7.0, y: 0.0, yaw: 0.0}
+  goal: {x: 7.0, y: 0.0, yaw: 0.0}
+  max_linear_velocity: 0.22   # m/s, TurtleBot3 Burger limit
+  radius: 0.105               # m, for the footprint collision check
+
+moving_obstacles:
+  # Models (not actors) moved by scripts/obstacle_mover.py: it tracks these waypoints (linear in
+  # between, holds the last one) and spins the model at `spin` rad/s, through the VelocityControl
+  # system. Pose ground truth: /model/<model>/odometry. naive_driver.py checks the robot against
+  # the footprint of the model's visuals in the world file.
+  - model: moving_obstacle
+    spin: 0.5               # rad/s
+    waypoints:              # sim time (s), world x/y (m)
+      - {t: 0.0,   x: 3.0,   y: 3.0}    # start
+      - {t: 12.0,  x: -1.0,  y: 3.0}    # drifts -X at 0.33 m/s, 3 m beside the robot's path
+      - {t: 16.0,  x: -1.0,  y: 3.0}    # stops
+      - {t: 22.0,  x: 1.5,   y: 2.0}    # veers off +X, slowly closing in (0.45 m/s)
+      - {t: 34.53, x: -4.52, y: -2.5}   # turns and cuts across the robot's path at 0.6 m/s
+                                        # (aimed at where a straight-driving robot will be), then stops
+
+naive_driver:
+  timed_start_actor: null   # starts ~1 s in, which is what the obstacle's path is timed for
+
+duration: 75.0          # s of sim time before the run times out
+
+pass_criteria:
+  reached_goal: true              # within 0.3 m of goal before duration
+  min_obstacle_clearance: 0.3     # m, robot edge to the obstacle's footprint
+  no_wall_collisions: true
+  replan_observed: true           # plan changes after the obstacle's turn at t = 22 s
+
+record:
+  topics:
+    - /scan
+    - /odom
+    - /tf
+    - /tf_static
+    - /cmd_vel
+    - /rgbd_camera/image
+    - /rgbd_camera/depth_image
+    - /rgbd_camera/camera_info
+    - /demo_cam/image
+    - /model/moving_obstacle/odometry   # ground truth for evaluating predictions

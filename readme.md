@@ -28,6 +28,7 @@ docker run --rm --name spite-demo -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD":/spites
 | Perpendicular hallways | `perpendicular_hallways.sdf` | `-4.5` | `35` |
 | Crowd moving in one direction | `crowd_hallway.sdf` | `-7.0` | `22` |
 | Dynamic obstacles that don't interfere | `passing_walkers.sdf` | `-7.0` | `68` |
+| Obstacle that changes its trajectory | `changing_obstacle.sdf` | `-7.0` | `36` |
 
 **Launch arguments**
 | Argument | Default | Meaning |
@@ -113,4 +114,39 @@ Three actors move around an open 16 × 8 m room while the robot drives across it
 ```bash
 ros2 launch /spitesim_ws/src/launch/sim.launch.py world:=/spitesim_ws/src/worlds/passing_walkers.sdf \
     x_pos:=-7.0 driver:=naive record:=true duration:=68
+```
+
+## Obstacle that changes its trajectory
+An obstacle with an irregular shape (an L of two boxes, a cylinder and a sphere, spinning at 0.5 rad/s) moves around an open 16 × 8 m room while the robot crosses it. Its motion changes several times:
+
+| Time | Motion | Constant-velocity prediction |
+|---|---|---|
+| 0–12 s | drifts parallel to the robot's path, 3 m away (0.33 m/s) | safe, ≥ 2.4 m |
+| 12–16 s | stops | safe, ≥ 2.4 m |
+| 16–22 s | veers off, slowly closing in (0.45 m/s) | safe, ≥ 3.7 m |
+| 22 s on | turns and cuts across the robot's path (0.6 m/s) | collision |
+
+Until t = 22 s, any prediction that assumes it keeps its current velocity says it never gets close. The system has to keep re-predicting and replan once the motion changes.
+
+<table>
+  <tr>
+    <td><img src="demos/changing_obstacle.gif" width="540" alt="The orange obstacle drifts along the top of the room, stops, veers, then cuts down into the blue robot's path; a red disc marks the collision"></td>
+    <td><img src="demos/changing_obstacle.png" width="260" alt="Close-up: the spinning orange obstacle touches the blue robot"></td>
+  </tr>
+  <tr>
+    <td align="center">0 to 36 s at 3x speed</td>
+    <td align="center">Contact at t = 26.95 s</td>
+  </tr>
+</table>
+
+[Full overhead video (36 s)](demos/changing_obstacle.mp4)
+
+Without replanning the robot is hit at t = 26.95 s, 5 s after the obstacle turns.
+
+The obstacle is a model, not an actor: `scripts/obstacle_mover.py` moves it along the waypoints in `scenarios/changing_obstacle.yaml`, and its ground-truth pose is published on `/model/moving_obstacle/odometry`. Like the actors it has no collision geometry; the naive driver flags a collision when the robot overlaps the obstacle's footprint.
+
+Reproduce (inside the `spite-sim` container):
+```bash
+ros2 launch /spitesim_ws/src/launch/sim.launch.py world:=/spitesim_ws/src/worlds/changing_obstacle.sdf \
+    x_pos:=-7.0 driver:=naive record:=true duration:=36
 ```
