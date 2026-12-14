@@ -7,6 +7,9 @@ A collection of testing environments. The following scenarios will be added:
 4. Undefined geometry obstacle changes direction/velocity during trajectory to test prediction
 5. And more as needed
 
+## To run:
+
+
 ## Perpendicular hallways with collision
 A robot moving at max speed to arrive at a target location would intersect with a moving actor. In this scenario, the turtlebot should be forced to make replanning decisions, such as slowing down or moving around.
 
