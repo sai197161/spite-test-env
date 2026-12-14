@@ -16,6 +16,7 @@
 #                GIF_CROP (crop before scaling; default: no crop). Either N = N x N square from the
 #                         video's center (240 of a 720 frame = 3x close-up), or W:H:X:Y = W x H
 #                         pixels with top-left corner at X,Y (ffmpeg crop syntax)
+#                GIF_SPEED (playback speed-up for the gif, e.g. 4 = 4x; GIF_SECONDS is video time; default 1)
 #                STILL_AT (s, also save that frame as demos/<scenario>.png; default: off)
 #                STILL_CROP, STILL_WIDTH (crop / width for the still; default: GIF_CROP / GIF_WIDTH)
 #
@@ -63,7 +64,7 @@ ffmpeg -loglevel error -y -i "$src" \
   "$mp4"
 
 ffmpeg -loglevel error -y -ss "${GIF_START:-0}" -t "${GIF_SECONDS:-15}" -i "$src" \
-  -vf "${crop}fps=${GIF_FPS:-10},scale=${GIF_WIDTH:-360}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" \
+  -vf "${crop}setpts=PTS/${GIF_SPEED:-1},fps=${GIF_FPS:-10},scale=${GIF_WIDTH:-360}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" \
   -loop 0 "$gif"
 
 if [[ -n "${STILL_AT:-}" ]]; then

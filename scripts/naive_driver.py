@@ -10,6 +10,7 @@ skipped). When one gets closer than the scenario's collision_distance the driver
   - logs COLLISION with the actor name, sim time and distance,
   - stops the robot,
   - drops a red marker disc on the floor at the collision point (visible to the demo camera).
+If it reaches the goal instead, it logs each actor's closest approach and drops a green disc there.
 
 If the scenario sets naive_driver.timed_start_actor, the start is delayed so the robot reaches
 that actor's crossing of its path at the same moment the actor does (perpendicular_hallways);
@@ -37,10 +38,12 @@ ACCEL = 1.0  # m/s^2, max_linear_acceleration of the DiffDrive plugin in spite_b
 START_DELAY = 1.0  # s after the clock starts, when there is no timed start
 
 MARKER_SDF = """<?xml version="1.0"?>
-<sdf version="1.8"><model name="collision_marker"><static>true</static><link name="l">
+<sdf version="1.8"><model name="marker"><static>true</static><link name="l">
 <visual name="v"><geometry><cylinder><radius>{r}</radius><length>0.01</length></cylinder></geometry>
-<material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse><emissive>0.6 0 0 1</emissive></material>
+<material><ambient>{c}</ambient><diffuse>{c}</diffuse><emissive>{e}</emissive></material>
 </visual></link></model></sdf>"""
+RED = ('1 0 0 1', '0.6 0 0 1')
+GREEN = ('0 0.8 0.2 1', '0 0.45 0.1 1')
 
 
 # ---------- actor trajectories (pure python, no ROS) ----------
@@ -132,6 +135,7 @@ class NaiveDriver(Node):
         self.state = 'wait_clock'
         self.start_time = None
         self.min_dist = float('inf')
+        self.closest = {a.name: (float('inf'), None) for a in actors}   # name -> (distance, sim time)
 
         self.cmd_pub = self.create_publisher(TwistStamped, 'cmd_vel', 10)
         self.create_subscription(Odometry, 'odom', self.on_odom, 10)
@@ -185,6 +189,8 @@ class NaiveDriver(Node):
             if az < 0:   # hidden below the floor
                 continue
             d = math.hypot(rx - ax, ry - ay)
+            if d < self.closest[a.name][0]:
+                self.closest[a.name] = (d, now)
             if d < best[0]:
                 best = (d, a, (ax, ay))
         return best
@@ -216,14 +222,18 @@ class NaiveDriver(Node):
                 self.get_logger().error(
                     f'COLLISION with {actor.name} at t={now:.2f} s: centers {d:.2f} m apart '
                     f'(robot at {rx:.2f},{ry:.2f}; actor at {ax:.2f},{ay:.2f}). Stopping.')
-                self.drop_marker((rx + ax) / 2, (ry + ay) / 2)
+                self.drop_marker('collision_marker', (rx + ax) / 2, (ry + ay) / 2, RED)
                 return
 
             along = self.dir[0] * (rx - self.spawn[0]) + self.dir[1] * (ry - self.spawn[1])
             if along >= self.goal_dist:
                 self.send(0.0)
                 self.state = 'stopped'
-                self.get_logger().info(f'reached goal at t={now:.1f} s, closest actor approach {self.min_dist:.2f} m')
+                self.get_logger().info(f'reached goal at t={now:.1f} s, no collision; closest actor approach {self.min_dist:.2f} m')
+                for name, (dist, t) in self.closest.items():
+                    seen = f'{dist:.2f} m at t={t:.1f} s' if t is not None else 'never above the floor'
+                    self.get_logger().info(f'  closest approach to {name}: {seen}')
+                self.drop_marker('goal_marker', rx, ry, GREEN)
                 return
 
             self.send(self.speed)
@@ -232,10 +242,10 @@ class NaiveDriver(Node):
         # stopped: keep commanding zero so the robot stays put
         self.send(0.0)
 
-    def drop_marker(self, x, y):
+    def drop_marker(self, name, x, y, color):
         cmd = ['ros2', 'run', 'ros_gz_sim', 'create',
-               '-world', self.world_name, '-name', 'collision_marker',
-               '-string', MARKER_SDF.format(r=self.collision_distance),
+               '-world', self.world_name, '-name', name,
+               '-string', MARKER_SDF.format(r=self.collision_distance, c=color[0], e=color[1]),
                '-x', f'{x:.3f}', '-y', f'{y:.3f}', '-z', '0.006']
         subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
