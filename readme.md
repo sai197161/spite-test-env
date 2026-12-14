@@ -16,7 +16,7 @@ cd spite-test-env
 docker build -t spite-sim .
 ```
 
-**2. Run a scenario.** From the repo root, this runs the perpendicular hallways scenario with the no-replanning driver and records a video:
+**2. Run a scenario.**:
 ```bash
 docker run --rm --name spite-demo -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD":/spitesim_ws/src spite-sim \
     ros2 launch /spitesim_ws/src/launch/sim.launch.py world:=/spitesim_ws/src/worlds/perpendicular_hallways.sdf \
@@ -40,16 +40,10 @@ docker run --rm --name spite-demo -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD":/spites
 | `video_topic` | `/demo_cam/image` | image topic to record |
 | `output_dir` | `results/` | where videos are saved |
 
-**3. Outputs.** 
-```bash
-GIF_CROP=240 GIF_WIDTH=480 GIF_START=15 GIF_SECONDS=14 STILL_AT=23.7 scripts/keep_demo.sh perpendicular_hallways
-```
-
-**Interactive shell** (for `ros2 topic list`, `ros2 bag record`, running nodes by hand):
+**Interactive shell**:
 ```bash
 docker run --rm -it --name spite-shell -v "$PWD":/spitesim_ws/src spite-sim
 ```
-Open more shells in the same container with `docker exec -it spite-shell bash`.
 
 ## Perpendicular hallways with collision
 A robot moving at max speed to arrive at a target location would intersect with a moving actor. In this scenario, the turtlebot should be forced to make replanning decisions, such as slowing down or moving around.
