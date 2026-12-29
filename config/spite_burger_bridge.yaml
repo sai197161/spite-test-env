@@ -50,6 +50,13 @@
   gz_type_name: "gz.msgs.LaserScan"
   direction: GZ_TO_ROS
 
+# true world pose, published by the OdometryPublisher plugin
+- ros_topic_name: "/model/spite_burger/odometry"
+  gz_topic_name: "/model/spite_burger/odometry"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
+
 # ---- RGB-D camera (spite_burger only) ----
 - ros_topic_name: "rgbd_camera/image"
   gz_topic_name: "rgbd_camera/image"

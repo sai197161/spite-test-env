@@ -462,6 +462,14 @@
 
     </plugin>
 
+    <!-- true world pose on /model/spite_burger/odometry (odom above is wheel odometry and drifts) -->
+    <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>world</odom_frame>
+      <robot_base_frame>spite_burger</robot_base_frame>
+      <odom_publish_frequency>30</odom_publish_frequency>
+      <dimensions>2</dimensions>
+    </plugin>
+
     <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
       <topic>joint_states</topic>
       <joint_name>wheel_left_joint</joint_name>

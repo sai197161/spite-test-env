@@ -35,7 +35,8 @@ docker run --rm --name spite-demo -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD":/spites
 |---|---|---|
 | `world` | TurtleBot3 empty world | world file to load |
 | `x_pos`, `y_pos`, `yaw` | `0.0` | robot spawn pose (m, m, rad) |
-| `driver` | `none` | `none`: robot stays put. `naive`: drives straight to the goal at max speed and never replans; logs and marks collisions |
+| `driver` | `none` | `none`: robot stays put. `naive`: drives straight to the goal at max speed and never replans; logs and marks collisions. `spite`: original SPITE, replans at a constant rate ([baseline](baseline/README.md)) |
+| `replan_rate` | `5.0` | replans per sim second for `driver:=spite` |
 | `record` | `false` | record the overhead demo camera to a video |
 | `duration` | `60.0` | sim seconds of video to record |
 | `video_topic` | `/demo_cam/image` | image topic to record |

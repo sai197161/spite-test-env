@@ -18,6 +18,18 @@ RUN apt-get update && apt-get install -y \
     mesa-utils \
     && rm -rf /var/lib/apt/lists/*
 
+# open-spite (base SPITE library, unmodified) + the python wrapper used by baseline/
+ARG OPEN_SPITE_COMMIT=f1a853960c9ae8eda6f254b1c239e7bcb71c7741
+RUN apt-get update && apt-get install -y libcgal-dev pybind11-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone https://github.com/parasollab/open-spite.git /opt/open-spite \
+    && git -C /opt/open-spite checkout ${OPEN_SPITE_COMMIT}
+COPY baseline/cpp /opt/spite_core/src
+RUN cmake -S /opt/spite_core/src -B /opt/spite_core/build -DOPEN_SPITE_DIR=/opt/open-spite \
+    && cmake --build /opt/spite_core/build -j4 \
+    && cmake --install /opt/spite_core/build --prefix /opt/spite_core/lib
+ENV PYTHONPATH=/opt/spite_core/lib
+
 # set working dir
 WORKDIR /spitesim_ws
 RUN mkdir -p src

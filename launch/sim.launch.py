@@ -14,6 +14,10 @@ Baseline with no replanning (robot drives straight at max speed into the actor's
   ros2 launch /spitesim_ws/src/launch/sim.launch.py world:=/spitesim_ws/src/worlds/perpendicular_hallways.sdf \
       x_pos:=-4.5 driver:=naive record:=true duration:=35
   needs scenarios/<world name>.yaml (goal, actor schedule)
+
+Original-SPITE baseline (replans at a constant rate from current obstacle positions, no prediction):
+  same command with driver:=spite replan_rate:=5.0 -> also writes metrics to results/<world name>/
+  without record:=true the sim shuts down when the run ends.
 """
 import os
 from ament_index_python.packages import get_package_share_directory
@@ -24,7 +28,7 @@ from launch.conditions import IfCondition, LaunchConfigurationEquals
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 
 
@@ -55,6 +59,7 @@ def generate_launch_description():
     duration = LaunchConfiguration('duration')
     video_topic = LaunchConfiguration('video_topic')
     output_dir = LaunchConfiguration('output_dir')
+    replan_rate = LaunchConfiguration('replan_rate')
 
     # gazebo server only (no GUI), headless rendering so sensors work over ssh
     gzserver = IncludeLaunchDescription(
@@ -151,6 +156,26 @@ def generate_launch_description():
         condition=LaunchConfigurationEquals('driver', 'naive'),
     )
 
+    # baseline driver: original SPITE, replans at a constant rate from current obstacle positions
+    not_recording = PythonExpression(["'", record, "'.lower() != 'true'"])
+    spite_driver = ExecuteProcess(
+        cmd=['python3', os.path.join(repo_root, 'baseline', 'spite_driver.py'),
+             '--world', world,
+             '--spawn-x', x_pos, '--spawn-y', y_pos, '--spawn-yaw', yaw,
+             '--rate', replan_rate, '--output-dir', output_dir,
+             '--exit-when-done', not_recording,
+             '--ros-args', '-r', '__node:=spite_driver', '-p', ['use_sim_time:=', use_sim_time]],
+        output='screen',
+        condition=LaunchConfigurationEquals('driver', 'spite'),
+    )
+    stop_when_driven = RegisterEventHandler(
+        OnProcessExit(
+            target_action=spite_driver,
+            on_exit=[EmitEvent(event=Shutdown(reason='baseline run finished'))],
+        ),
+        condition=LaunchConfigurationEquals('driver', 'spite'),
+    )
+
     # when the recorder exits (recording done), shut the whole sim down
     stop_when_recorded = RegisterEventHandler(
         OnProcessExit(
@@ -181,7 +206,9 @@ def generate_launch_description():
         DeclareLaunchArgument('y_pos', default_value='0.0', description='spawn y (m)'),
         DeclareLaunchArgument('yaw', default_value='0.0', description='spawn heading (rad)'),
         DeclareLaunchArgument('driver', default_value='none',
-                              description='none = robot stays put; naive = straight at max speed, no replanning'),
+                              description='none = robot stays put; naive = straight at max speed, no replanning; '
+                                          'spite = original SPITE, replans at replan_rate'),
+        DeclareLaunchArgument('replan_rate', default_value='5.0', description='driver:=spite replans per sim second'),
         DeclareLaunchArgument('record', default_value='false', description='record a demo video if true'),
         DeclareLaunchArgument('duration', default_value='60.0', description='sim-seconds of video to record'),
         DeclareLaunchArgument('video_topic', default_value='/demo_cam/image', description='image topic to record'),
@@ -206,6 +233,8 @@ def generate_launch_description():
         camera_tf,
         camera_optical_tf,
         naive_driver,
+        spite_driver,
+        stop_when_driven,
         obstacle_mover,
         recorder,
         stop_when_recorded,
