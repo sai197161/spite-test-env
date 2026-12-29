@@ -6,7 +6,7 @@ Stops after `--duration` seconds of *sim time* (measured from image header stamp
 video length is right even if the sim runs slower than real time. Exiting is what lets
 sim.launch.py shut the whole sim down when recording is finished.
 
-Output: <output_dir>/<scenario>/<YYYYmmdd-HHMMSS>/demo.mp4
+Output: <output_dir>/<scenario>/<YYYYmmdd-HHMMSS>/demo.mp4, and demo_start.txt (sim time of the first frame)
 The output folders are chowned to the owner of <output_dir>'s parent (the mounted repo),
 so files written by the root container user can be deleted from the host without sudo.
 
@@ -61,6 +61,8 @@ class VideoRecorder(Node):
             self.done = True
             return
         os.makedirs(self.out_dir, exist_ok=True)
+        with open(os.path.join(self.out_dir, 'demo_start.txt'), 'w') as f:
+            f.write(f'{self.first_stamp:.3f}\n')
         cmd = [
             'ffmpeg', '-loglevel', 'error', '-y',
             '-f', 'rawvideo', '-pix_fmt', PIX_FMTS[msg.encoding],
@@ -105,7 +107,7 @@ class VideoRecorder(Node):
         self.ffmpeg.wait()
         ref = os.path.dirname(os.path.abspath(self.args.output_dir))
         for p in (self.args.output_dir, os.path.join(self.args.output_dir, self.args.scenario),
-                  self.out_dir, self.out_file):
+                  self.out_dir, self.out_file, os.path.join(self.out_dir, 'demo_start.txt')):
             chown_like(p, ref)
         self.get_logger().info(f'wrote {self.frames} frames to {self.out_file}')
         return self.ffmpeg.returncode == 0

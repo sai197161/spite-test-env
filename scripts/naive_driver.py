@@ -194,8 +194,10 @@ class NaiveDriver(Node):
         self.create_subscription(Odometry, 'odom', self.on_odom, 10)
         self.create_timer(0.05, self.tick)
         self.get_logger().info(
-            f'naive driver: {self.speed:.2f} m/s straight for {self.goal_dist:.1f} m, no obstacle avoidance; '
-            f'{len(actors)} actor(s): {", ".join(a.name for a in actors)}')
+            f'{self.describe()}; {len(actors)} actor(s): {", ".join(a.name for a in actors)}')
+
+    def describe(self):
+        return f'naive driver: {self.speed:.2f} m/s straight for {self.goal_dist:.1f} m, no obstacle avoidance'
 
     def on_odom(self, msg):
         self.odom = msg
