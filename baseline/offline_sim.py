@@ -64,12 +64,19 @@ def start_time(scenario, actors):
 
 def simulate(job):
     name, rate, offset = job
-    scenario, actors, movers, planner = WORLDS[name]
+    scenario, actors = WORLDS[name][:2]
+    result = drive(WORLDS[name], rate, start_time(scenario, actors) + offset, BLIND)
+    return {'scenario': name, 'start_offset_s': offset, **result}
+
+
+def drive(world, rate, t, blind=False):
+    """One run starting at sim time t. blind: obstacles still count for collisions, but the planner never sees them."""
+    scenario, actors, movers, planner = world
     run = BaselineRun(planner, scenario, rate)
     sp = scenario['robot']['spawn']
     x, y, yaw, v = sp['x'], sp['y'], sp['yaw'], 0.0
-    t = start_time(scenario, actors) + offset
-    if BLIND:   # obstacles still count for collisions, but the planner never sees them
+    planner.__dict__.pop('replan', None)
+    if blind:
         planner.replan = lambda pos, _: type(planner).replan(planner, pos, {})
     run.start(t, x, y)
     while run.result is None:
@@ -83,7 +90,7 @@ def simulate(job):
         v += max(-ACCEL * DT, min(ACCEL * DT, cmd - v))
         yaw += w * DT
         x, y, t = x + v * math.cos(yaw) * DT, y + v * math.sin(yaw) * DT, t + DT
-    return {'scenario': name, 'start_offset_s': offset, **run.result}
+    return run.result
 
 
 def main():

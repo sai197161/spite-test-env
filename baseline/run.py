@@ -139,6 +139,7 @@ class BaselineRun:
             'path_losses': sum(r['lost_path'] for r in self.replans),
             'mean_path_movement_m': round(sum(moved) / len(moved), 4) if moved else 0.0,
             'waiting_time_s': round(self.stopped_time, 2),
+            'waiting_at_end': self.path is None,
             'min_clearance_m': round(self.min_clearance, 3) if math.isfinite(self.min_clearance) else None,
             'replan_ms_median': round(ms[len(ms) // 2], 2),
             'replan_ms_max': round(ms[-1], 2),

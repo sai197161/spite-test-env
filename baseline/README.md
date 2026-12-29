@@ -34,14 +34,6 @@ docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD":/spitesim_ws/src spite-si
 
 ## Results
 
-| Scenario | Blind | 1 Hz | 2 Hz | 5 Hz | 10 Hz |
-|---|---|---|---|---|---|
-| `perpendicular_hallways` | 4 | 4 | 4 | 7 | 7 |
-| `crowd_hallway` | 0 | 0 | 0 | 0 | 0 |
-| `passing_walkers` | 21 | 21 | 21 | 21 | 21 |
-| `changing_obstacle` | 0 | 0 | 0 | 0 | 0 |
-
-
 | Scenario | Outcome | Time (s) | Path (m) |
 |---|---|---|---|
 | `perpendicular_hallways` | collision | 20.3 | 4.4 of 8.7 |
@@ -49,11 +41,18 @@ docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD":/spitesim_ws/src spite-si
 | `passing_walkers` | success | 62.6 | 13.7 of 13.7 |
 | `changing_obstacle` | collision | 25.9 - 26.0 | 5.6 - 5.7 of 13.7 |
 
-Slowing the actor down in `perpendicular_hallways` (5 Hz, `--actor-speed`, `--time-limit 200`):
+Success rate against actor speed in `perpendicular_hallways` (offline sim, `baseline/speed_sweep.py`), 20 runs each, all timed so a robot that ignores the actor gets hit:
 
-| Actor speed (m/s) | 0.05 | 0.1 | 0.2 | 0.3 | 0.5 | 1.0 |
+| Actor speed (m/s) | 0.1 | 0.2 | 0.3 | 0.5 | 0.75 | 1.0 |
 |---|---|---|---|---|---|---|
-| Successes / 21 | 14 | 15 | 20 | 17 | 12 | 7 |
+| Blind | 0% | 0% | 0% | 0% | 0% | 0% |
+| 1 Hz | 40% | 30% | 10% | 0% | 0% | 0% |
+| 5 Hz | 40% | 60% | 40% | 25% | 15% | 10% |
+| 10 Hz | 35% | 60% | 40% | 25% | 15% | 10% |
+
+At 5 and 10 Hz, almost all failures are the robot waiting with no free path while the actor walks into it.
+
+Gazebo check, one run per case: same outcome in 4 of 6. The other two (0.2 m/s) were near misses that collided offline and succeeded in Gazebo.
 
 ## Demos
 
