@@ -1,26 +1,15 @@
-# Baseline: original SPITE, replanning at a constant rate
+# Baseline: original SPITE + replanning at a constant rate
 
-Tests how far original SPITE gets with continuously moving obstacles. At every replan the planner is given
-the obstacles' **true current positions** and nothing else: no velocity, no prediction. Each position
-change is treated as a new static environment.
+Tests SPITE with only current obstacle positions (ground truth, no perception involved).
 
 Uses [open-spite](https://github.com/parasollab/open-spite) unmodified (commit pinned in the `Dockerfile`).
 
-## How it works
+## Overview
 
-1. **Roadmap** (once): 0.25 m grid over the free space, walls included. open-spite builds an outer box and an inner swept sphere per edge.
-2. **Relabel** (every replan): move each obstacle's geometry, call `ShallowUpdate()`. Edges become `VALID`, `INVALID` or `UNKNOWN`.
-3. **Search**: A* from the robot to the goal. `UNKNOWN` edges get an exact check when the search reaches them.
-4. **Drive**: follow the path until the next replan. If every route is blocked, stop and wait.
-
-| Setting | Value |
-|---|---|
-| Obstacle shapes | prebuilt: actors are discs, `moving_obstacle` uses its visuals |
-| Safety margin | 0.15 m (actor contact is 0.35 m between centres, so the planner keeps 0.5 m) |
-| Replan rate | `replan_rate:=`, default 5 Hz |
-| Success | reached within 0.3 m of the goal, no collision, within the scenario's `duration` (counted from the start of driving) |
-
-Any contact is a failure, including an actor walking into the robot while it waits.
+1. **Roadmap** : 0.25 m grid over the free space is generated once, walls included. open-spite builds an outer box and an inner swept sphere per edge.
+2. **Relabel** : occurs at every replan. move each obstacle's geometry, call `ShallowUpdate()`. Edges become `VALID`, `INVALID` or `UNKNOWN`.
+3. **Search**: A* from the robot to the goal, exact checking only at relevant `UNKNOWN`.
+4. **Drive**: follow the path until the next replan, or wait if no available routes.
 
 ## Run
 
@@ -31,36 +20,19 @@ docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD":/spitesim_ws/src spite-si
     x_pos:=-4.5 driver:=spite replan_rate:=5.0
 ```
 
-To record a video, add `record:=true duration:=30`, then draw the plan on it (needs ffmpeg and Pillow):
-```bash
-python3 baseline/draw_path.py results/<scenario>/<time> results/<scenario>/<time>_spite_5hz out.mp4
-```
-
-Running several sims at once on one machine: give each container its own `-e ROS_DOMAIN_ID=<n>`, otherwise they read each
-other's clock and poses.
-
-Quick sweep without Gazebo (same planner, controller and metrics, ideal robot), and tests:
-```bash
-docker run --rm -v "$PWD":/spitesim_ws/src spite-sim python3 /spitesim_ws/src/baseline/offline_sim.py
-docker run --rm -v "$PWD":/spitesim_ws/src spite-sim python3 -m pytest -q /spitesim_ws/src/baseline/tests
-```
-
 ## Metrics
 
-| Metric | Meaning |
+| Metric | Significance |
 |---|---|
-| `success`, `reason` | outcome, and what ended the run |
+| `success`, `reason` | outcome |
 | `path_length_m`, `time_s` | driven; `nominal_*` is the same trip with no obstacles |
-| `path_changes` | replans that moved the path by more than 0.25 m. The raw replan count is just rate x time |
+| `path_changes` | effective replans |
 | `path_losses` | times every route became blocked |
 | `mean_path_movement_m` | average movement of the path per replan |
 | `min_clearance_m` | smallest gap between robot and obstacle surfaces |
-| `replan_ms_*` | wall-clock time per replan (Python search, so not a measure of SPITE's speed) |
+| `replan_ms_*` | wall-clock time per replan |
 
 ## Results
-
-Successes over 21 start times, 0 to 2 s after the scenario's own start (offline sim). *Blind* is the same robot with
-obstacles hidden from the planner.
 
 | Scenario | Blind | 1 Hz | 2 Hz | 5 Hz | 10 Hz |
 |---|---|---|---|---|---|
@@ -69,7 +41,6 @@ obstacles hidden from the planner.
 | `passing_walkers` | 21 | 21 | 21 | 21 | 21 |
 | `changing_obstacle` | 0 | 0 | 0 | 0 | 0 |
 
-Gazebo, one run per scenario and rate, at the scenario's own start time. The outcome was the same at every rate:
 
 | Scenario | Outcome | Time (s) | Path (m) |
 |---|---|---|---|
@@ -86,10 +57,7 @@ Slowing the actor down in `perpendicular_hallways` (5 Hz, `--actor-speed`, `--ti
 
 ## Demos
 
-Gazebo runs at 5 Hz. The magenta line is the current plan, the ring is the goal, and a red disc marks a collision.
-
 ### Perpendicular hallways: collision
-The plan bends around the actor while it is in the intersection, then goes straight again once it leaves. When the actor comes back, the plan stays straight until it is too late.
 
 <table>
   <tr>
@@ -105,7 +73,6 @@ The plan bends around the actor while it is in the intersection, then goes strai
 [Full overhead video (30 s)](../demos/perpendicular_hallways_spite.mp4)
 
 ### Crowd moving in one direction: collision
-Every plan goes around where the actor is now, so the detour moves toward the robot with it. At t = 8.3 s the crowd blocks every route and the robot stops for about 1 s.
 
 <table>
   <tr>
@@ -137,7 +104,7 @@ The plan briefly detours around an actor crossing 2.5 m ahead, but the actor is 
 [Full overhead video (68 s)](../demos/passing_walkers_spite.mp4)
 
 ### Obstacle that changes its trajectory: collision
-The plan ignores the approaching obstacle until it reaches the robot's straight path, less than 1.5 s before contact.
+less than 1.5 s before contact.
 
 <table>
   <tr>
@@ -154,7 +121,5 @@ The plan ignores the approaching obstacle until it reaches the robot's straight 
 
 ## Known limits
 
-- `crowd_hallway` is solvable at the 0.15 m margin, but only by timing the gaps: driving between two lanes leaves 0.4 m to each. A
-  search that knows the walkers' future finds a path that keeps 0.5 m and arrives in about 69 s (limit 75 s), from all 5 start times
-  tried. It ignores the time the robot needs to turn.
-- Scenarios are scripted, so repeated runs are nearly identical. Vary the start time to get a success rate.
+- Uses ground truth
+- test variable obstacle speeds
