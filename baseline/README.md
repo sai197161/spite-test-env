@@ -50,9 +50,6 @@ Success rate against actor speed in `perpendicular_hallways` (offline sim, `base
 | 5 Hz | 40% | 60% | 40% | 25% | 15% | 10% |
 | 10 Hz | 35% | 60% | 40% | 25% | 15% | 10% |
 
-At 5 and 10 Hz, almost all failures are the robot waiting with no free path while the actor walks into it.
-
-Gazebo check, one run per case: same outcome in 4 of 6. The other two (0.2 m/s) were near misses that collided offline and succeeded in Gazebo.
 
 ## Demos
 
